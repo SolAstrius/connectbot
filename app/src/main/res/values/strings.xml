@@ -2619,4 +2619,10 @@
     <string name="pubkey_piv_wrong_key">This PIV slot does not match the saved SSH key. Connect the registered YubiKey.</string>
     <!-- Error when the reader cannot use the PIV slot or hardware touch is not confirmed. -->
     <string name="pubkey_piv_failed">Could not use the PIV slot. Check that PIV is enabled, the slot contains a key, and any required touch was confirmed.</string>
+    <!-- Message shown in the terminal when a key's certificate is offered. %1$s is the certificate key ID, %2$s the key nickname. -->
+    <string name="terminal_auth_certificate">"Offering certificate '%1$s' for key '%2$s'"</string>
+    <!-- Warning shown in the terminal when an attached certificate has expired or is not valid yet. %1$s is the key nickname. -->
+    <string name="terminal_auth_certificate_not_valid">"The certificate for key '%1$s' is outside its validity period"</string>
+    <!-- Message shown in the terminal when an attached certificate cannot be used and only the plain key is offered. %1$s is the key nickname. -->
+    <string name="terminal_auth_certificate_unusable">"The certificate for key '%1$s' cannot be used; trying the key without it"</string>
 </resources>

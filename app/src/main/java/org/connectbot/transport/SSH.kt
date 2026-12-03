@@ -87,8 +87,10 @@ import org.connectbot.sshlib.SshSigning
 import org.connectbot.sshlib.sk.SkAlgorithm
 import org.connectbot.sshlib.transport.IpVersion
 import org.connectbot.sshlib.transport.TransportFactory
+import org.connectbot.util.CertificateValidity
 import org.connectbot.util.CryptoProviderState
 import org.connectbot.util.HostConstants
+import org.connectbot.util.PubkeyCertificates
 import org.connectbot.util.PubkeyConstants
 import org.connectbot.util.PubkeyUtils
 import org.connectbot.util.SshKeyType
@@ -426,6 +428,7 @@ open class SSH : AbsTransport {
                 object : AuthHandler {
                     private var uncachedKey: UncachedAuthenticationKey? = null
                     private var pivKey: PivAuthenticationKey? = null
+                    private val certificates = CertificateOffers()
 
                     override suspend fun onAuthMethodsAvailable(methods: Set<String>) {
                         bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth))
@@ -445,11 +448,12 @@ open class SSH : AbsTransport {
 
                         if (pubkeyId == HostConstants.PUBKEYID_ANY) {
                             bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_pubkey_any))
+                            val stored = storedPubkeys(loadedKeys.map { it.second })
                             loadedKeys.forEach { entry ->
                                 val keyPair = entry.second.pair ?: return@forEach
                                 try {
                                     if (preparePublicKeyAuthentication(client, keyPair)) {
-                                        keys.add(SshSigning.encodePublicKey(keyPair))
+                                        keys.addAll(certificates.offer(stored(entry.second), SshSigning.encodePublicKey(keyPair)))
                                     }
                                 } catch (e: Exception) {
                                     Timber.d(e, "Could not encode public key: ${entry.first}")
@@ -469,7 +473,7 @@ open class SSH : AbsTransport {
                                     uncachedKey = uncachedAuthenticationKey(pubkey, pair)
                                     try {
                                         if (preparePublicKeyAuthentication(client, pair)) {
-                                            keys.add(SshSigning.encodePublicKey(pair))
+                                            keys.addAll(certificates.offer(pubkey, SshSigning.encodePublicKey(pair)))
                                         }
                                     } catch (e: Exception) {
                                         Timber.d(e, "Could not encode public key: ${pubkey.nickname}")
@@ -486,7 +490,7 @@ open class SSH : AbsTransport {
                         pivKey?.takeIf { key in it.offers }?.let {
                             return requestPivSignature(it, currentHost, currentHost.username, dataToSign, key.algorithmName)
                         }
-                        val keyPair = confirmedAuthenticationKey(client, key, uncachedKey) ?: return null
+                        val keyPair = confirmedAuthenticationKey(client, certificates.signingKey(key), uncachedKey) ?: return null
                         return try {
                             SshSigning.signWithKeyPair(key.algorithmName, keyPair, dataToSign)
                         } catch (e: Exception) {
@@ -622,6 +626,53 @@ open class SSH : AbsTransport {
     )
 
     private fun Host.hostnameForDisplay(): String = if (':' in hostname) "[$hostname]" else hostname
+
+    /**
+     * User certificates offered during one authentication. Each certificate is offered before its
+     * plain key and is signed for by that key; the server verifies the certificate itself.
+     */
+    private inner class CertificateOffers {
+        private val offers = mutableListOf<Pair<AuthPublicKey, AuthPublicKey>>()
+
+        /** Keys to offer for [plain]: its attached certificate, if usable, followed by the plain key. */
+        fun offer(pubkey: Pubkey?, plain: AuthPublicKey): List<AuthPublicKey> {
+            val certificate = certificateAuthenticationKey(pubkey, plain) ?: return listOf(plain)
+            offers.add(certificate to plain)
+            return listOf(certificate, plain)
+        }
+
+        /** The plain key whose private half signs for [key]. */
+        fun signingKey(key: AuthPublicKey): AuthPublicKey = offers.firstOrNull { it.first.publicKeyBlob.contentEquals(key.publicKeyBlob) }?.second ?: key
+    }
+
+    private fun certificateAuthenticationKey(pubkey: Pubkey?, plain: AuthPublicKey): AuthPublicKey? {
+        val text = pubkey?.certificate ?: return null
+        return try {
+            val certificate = PubkeyCertificates.decode(text)
+            if (!certificate.publicKey.encoded.contentEquals(plain.publicKeyBlob)) throw IllegalArgumentException("Certificate does not certify this key")
+            val authKey = certificate.toAuthPublicKey()
+            // Offer it anyway: the server's clock decides, and the user learns why it may fail.
+            if (PubkeyCertificates.validity(certificate.validAfter, certificate.validBefore) != CertificateValidity.VALID) {
+                bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_certificate_not_valid, pubkey.nickname))
+            }
+            bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_certificate, certificate.keyId, pubkey.nickname))
+            authKey
+        } catch (e: Exception) {
+            Timber.w(e, "Unable to use certificate for key '%s'", pubkey.nickname)
+            bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_certificate_unusable, pubkey.nickname))
+            null
+        }
+    }
+
+    /** Current stored keys for loaded key holders, so certificate edits apply without reloading keys. */
+    private suspend fun storedPubkeys(holders: List<TerminalManager.KeyHolder>): (TerminalManager.KeyHolder) -> Pubkey? {
+        val stored = if (holders.any { it.pubkey != null }) {
+            manager?.pubkeyRepository?.getAll()?.associateBy { it.id }.orEmpty()
+        } else {
+            emptyMap()
+        }
+        return { holder -> holder.pubkey?.let { stored[it.id] ?: it } }
+    }
 
     private class UncachedAuthenticationKey(val holder: TerminalManager.KeyHolder) {
         var approved: Boolean? = null
@@ -1046,6 +1097,7 @@ open class SSH : AbsTransport {
                     object : AuthHandler {
                         private var uncachedKey: UncachedAuthenticationKey? = null
                         private var pivKey: PivAuthenticationKey? = null
+                        private val certificates = CertificateOffers()
 
                         override suspend fun onPublicKeysNeeded(): List<AuthPublicKey> {
                             val pubkeyId = jumpHost.pubkeyId
@@ -1059,11 +1111,13 @@ open class SSH : AbsTransport {
                             }
                             keys.addAll(fido2Keys.map(::fido2AuthenticationKey))
                             if (pubkeyId == HostConstants.PUBKEYID_ANY) {
+                                val holders = manager?.loadedKeypairs?.values?.toList().orEmpty()
+                                val stored = storedPubkeys(holders)
                                 manager?.loadedKeypairs?.entries?.forEach { entry ->
                                     val keyPair = entry.value.pair ?: return@forEach
                                     try {
                                         if (preparePublicKeyAuthentication(jumpClient, keyPair)) {
-                                            keys.add(SshSigning.encodePublicKey(keyPair))
+                                            keys.addAll(certificates.offer(stored(entry.value), SshSigning.encodePublicKey(keyPair)))
                                         }
                                     } catch (_: Exception) {
                                         Timber.d("Jump host: could not encode key ${entry.key}")
@@ -1080,7 +1134,7 @@ open class SSH : AbsTransport {
                                         uncachedKey = uncachedAuthenticationKey(pubkey, pair)
                                         try {
                                             if (preparePublicKeyAuthentication(jumpClient, pair)) {
-                                                keys.add(SshSigning.encodePublicKey(pair))
+                                                keys.addAll(certificates.offer(pubkey, SshSigning.encodePublicKey(pair)))
                                             }
                                         } catch (_: Exception) {
                                             Timber.d("Jump host: could not encode specific key")
@@ -1096,7 +1150,7 @@ open class SSH : AbsTransport {
                             pivKey?.takeIf { key in it.offers }?.let {
                                 return requestPivSignature(it, jumpHost, username, dataToSign, key.algorithmName)
                             }
-                            val keyPair = confirmedAuthenticationKey(jumpClient, key, uncachedKey) ?: return null
+                            val keyPair = confirmedAuthenticationKey(jumpClient, certificates.signingKey(key), uncachedKey) ?: return null
                             return try {
                                 SshSigning.signWithKeyPair(key.algorithmName, keyPair, dataToSign)
                             } catch (e: Exception) {

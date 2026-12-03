@@ -39,6 +39,7 @@ import org.connectbot.sshlib.AuthPublicKey
 import org.connectbot.sshlib.AuthResult
 import org.connectbot.sshlib.SshClient
 import org.connectbot.sshlib.SshSigning
+import org.connectbot.util.CertificateFixtures
 import org.connectbot.util.HostConstants
 import org.connectbot.util.PubkeyUtils
 import org.junit.Test
@@ -52,10 +53,12 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import java.nio.ByteBuffer
+import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.X509EncodedKeySpec
 import java.util.UUID
 
 class SSHAuthenticationTest {
@@ -445,6 +448,64 @@ class SSHAuthenticationTest {
         assertThat(prompts.promptState.value).isNull()
         loadedKeys.clear()
         assertThat(handler.onSignatureRequest(key, byteArrayOf(3))).isNull()
+    }
+
+    @Test
+    fun keyWithCertificate_offersCertificateFirstAndSignsWithTheKey() = runTest {
+        val pair = CertificateFixtures.keyPair
+        val pubkey = CertificateFixtures.pubkey(certificate = CertificateFixtures.certificate)
+        `when`(repository.getByIdBlocking(pubkey.id)).thenReturn(pubkey)
+        `when`(manager.isKeyLoaded(pubkey.nickname)).thenReturn(true)
+        `when`(manager.getKey(pubkey.nickname)).thenReturn(pair)
+        val transport = ssh(pubkey.id)
+        val data = "authentication request".toByteArray()
+
+        suspend fun verifyCertificateSignature() {
+            val (certificate, plain) = offered.last()
+            assertThat(certificate.algorithmName).isEqualTo("ssh-ed25519-cert-v01@openssh.com")
+            assertThat(certificate.publicKeyBlob).isEqualTo(CertificateFixtures.blob("id_ed25519-cert.pub"))
+            assertThat(plain.publicKeyBlob).isEqualTo(CertificateFixtures.blob("id_ed25519.pub"))
+            val signature = ByteBuffer.wrap(handler.onSignatureRequest(certificate, data)!!)
+            assertThat(String(ByteArray(signature.int).also(signature::get))).isEqualTo("ssh-ed25519")
+            val raw = ByteArray(signature.int).also(signature::get)
+            val verifier = Signature.getInstance("Ed25519")
+            verifier.initVerify(KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(pair.public.encoded)))
+            verifier.update(data)
+            assertThat(verifier.verify(raw)).isTrue()
+        }
+
+        transport.authenticate()
+        verifyCertificateSignature()
+        transport.authenticateJumpHost(client, Host(username = "alice", pubkeyId = pubkey.id))
+        verifyCertificateSignature()
+    }
+
+    @Test
+    fun anyKey_offersTheStoredCertificateOfAnUnlockedKey() = runTest {
+        val pubkey = CertificateFixtures.pubkey()
+        loadedKeys["phone"] = TerminalManager.KeyHolder().apply {
+            this.pubkey = pubkey
+            pair = CertificateFixtures.keyPair
+        }
+        // A certificate attached after the key was unlocked is used without reloading it.
+        `when`(repository.getAll()).thenReturn(listOf(pubkey.copy(certificate = CertificateFixtures.certificate)))
+        ssh().authenticate()
+
+        assertThat(offered.last().map { it.publicKeyBlob.toList() }).containsExactly(
+            CertificateFixtures.blob("id_ed25519-cert.pub").toList(),
+            CertificateFixtures.blob("id_ed25519.pub").toList(),
+        )
+        assertThat(handler.onSignatureRequest(offered.last().first(), byteArrayOf(1))).isNotNull()
+    }
+
+    @Test
+    fun certificateForAnotherKey_offersOnlyThePlainKey() = runTest {
+        val pubkey = load("selected", firstKey).copy(certificate = CertificateFixtures.certificate)
+        `when`(repository.getByIdBlocking(pubkey.id)).thenReturn(pubkey)
+        `when`(manager.isKeyLoaded("selected")).thenReturn(true)
+        `when`(manager.getKey("selected")).thenReturn(firstKey)
+        ssh(pubkey.id).authenticate()
+        assertOffered(firstKey)
     }
 
     private fun load(nickname: String, pair: KeyPair, confirmation: Boolean = false): Pubkey {
