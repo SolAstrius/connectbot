@@ -95,6 +95,10 @@ data class Pubkey(
     /** Numeric PIV slot identifier, such as 0x9A; null for other storage types. */
     @ColumnInfo(name = "piv_slot")
     val pivSlot: Int? = null,
+
+    /** Optional OpenSSH user certificate for this key, stored as its `-cert.pub` text line. */
+    @ColumnInfo(name = "certificate")
+    val certificate: String? = null,
 ) {
     /** Whether this key is stored in Android Keystore with biometric protection */
     val isBiometric: Boolean
@@ -148,6 +152,7 @@ data class Pubkey(
         if (fido2RpId != other.fido2RpId) return false
         if (fido2Transport != other.fido2Transport) return false
         if (pivSlot != other.pivSlot) return false
+        if (certificate != other.certificate) return false
 
         return true
     }
@@ -169,6 +174,7 @@ data class Pubkey(
         result = 31 * result + (fido2RpId?.hashCode() ?: 0)
         result = 31 * result + (fido2Transport?.hashCode() ?: 0)
         result = 31 * result + (pivSlot?.hashCode() ?: 0)
+        result = 31 * result + (certificate?.hashCode() ?: 0)
         return result
     }
 }
