@@ -1,7 +1,7 @@
 name: Fork debug APK
 
 # Builds an installable oss debug APK against the patched cbssh fork, which
-# accepts certificates issued by ML-DSA certificate authorities.
+# supports OpenSSH ML-DSA certificates and certificate authorities.
 
 on:
   workflow_dispatch:
@@ -17,8 +17,8 @@ concurrency:
 
 env:
   CBSSH_REPOSITORY: SolAstrius/cbssh
-  CBSSH_REF: fbbbc36f3b40b506d8d5e801871f33b1d1fcda89
-  CBSSH_VERSION: 0.6.11-sol.1
+  CBSSH_REF: 7cdaf59f89567fa0e390d9fd81a65a0b798c5315
+  CBSSH_VERSION: 0.6.11-sol.2
 
 jobs:
   apk:
@@ -84,15 +84,22 @@ jobs:
       - name: Unit tests for certificates
         run: |
           ./gradlew :app:testOssDebugUnitTest \
-            --tests 'org.connectbot.util.PubkeyCertificatesTest' \
+            --tests 'org.connectbot.util.*' \
             --tests 'org.connectbot.transport.SSHAuthenticationTest' \
             --tests 'org.connectbot.ui.screens.pubkeyeditor.*' \
-            --tests 'org.connectbot.ui.screens.pubkeylist.PubkeyCapabilitiesTest' \
+            --tests 'org.connectbot.ui.screens.pubkeylist.*' \
+            --tests 'org.connectbot.ui.screens.generatepubkey.*' \
+            --tests 'org.connectbot.ui.screens.hostcertificateauthorities.*' \
             --tests 'org.connectbot.data.migration.*' \
             --tests 'org.connectbot.PubkeyEditorScreenTest'
 
       - name: Build oss debug APK
         run: ./gradlew :app:assembleOssDebug -PossApplicationIdSuffix=.certs
+
+      - name: Print APK signer
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs app/build/outputs/apk/oss/debug/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
 
       - name: Store debug APK
         uses: actions/upload-artifact@v7.0.2
