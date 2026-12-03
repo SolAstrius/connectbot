@@ -38,10 +38,12 @@ import org.connectbot.sshlib.AuthHandler
 import org.connectbot.sshlib.AuthPublicKey
 import org.connectbot.sshlib.AuthResult
 import org.connectbot.sshlib.SshClient
+import org.connectbot.sshlib.SshKeys
 import org.connectbot.sshlib.SshSigning
 import org.connectbot.util.CertificateFixtures
 import org.connectbot.util.HostConstants
 import org.connectbot.util.PubkeyUtils
+import org.connectbot.util.withConscrypt
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyLong
@@ -478,6 +480,30 @@ class SSHAuthenticationTest {
         verifyCertificateSignature()
         transport.authenticateJumpHost(client, Host(username = "alice", pubkeyId = pubkey.id))
         verifyCertificateSignature()
+    }
+
+    @Test
+    fun mldsaKeyWithCertificate_offersTheMldsaCertificate() = withConscrypt {
+        runTest {
+            val pair = SshKeys.decodePemPrivateKey(CertificateFixtures.text("id_mldsa"))
+            val pubkey = CertificateFixtures.pubkey(certificate = CertificateFixtures.text("id_mldsa-cert.pub")).copy(
+                nickname = "pq",
+                type = "MLDSA44-Ed25519",
+                privateKey = pair.private.encoded,
+                publicKey = pair.public.encoded,
+            )
+            `when`(repository.getByIdBlocking(pubkey.id)).thenReturn(pubkey)
+            `when`(manager.isKeyLoaded(pubkey.nickname)).thenReturn(true)
+            `when`(manager.getKey(pubkey.nickname)).thenReturn(pair)
+            ssh(pubkey.id).authenticate()
+
+            val (certificate, plain) = offered.last()
+            assertThat(certificate.algorithmName).isEqualTo("ssh-mldsa44-ed25519-cert")
+            assertThat(plain.algorithmName).isEqualTo("ssh-mldsa44-ed25519")
+            assertThat(plain.publicKeyBlob).isEqualTo(CertificateFixtures.blob("id_mldsa.pub"))
+            val signature = ByteBuffer.wrap(handler.onSignatureRequest(certificate, byteArrayOf(1))!!)
+            assertThat(String(ByteArray(signature.int).also(signature::get))).isEqualTo("ssh-mldsa44-ed25519")
+        }
     }
 
     @Test

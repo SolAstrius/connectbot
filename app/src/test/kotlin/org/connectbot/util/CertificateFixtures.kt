@@ -19,7 +19,9 @@ package org.connectbot.util
 
 import org.connectbot.data.entity.Pubkey
 import org.connectbot.sshlib.SshKeys
+import org.conscrypt.Conscrypt
 import java.security.KeyPair
+import java.security.Security
 import java.util.Base64
 import java.util.UUID
 
@@ -28,6 +30,10 @@ import java.util.UUID
  * `ssh-keygen -t mldsa44-ed25519 -f ca`, `ssh-keygen -t ed25519 -f id_ed25519`, then
  * `ssh-keygen -s ca -I phone -n admin,sol -V 20260101000000Z:20360101000000Z -z 42 id_ed25519.pub`.
  * `host-cert.pub` (-h) and `expired-cert.pub` certify the same key; `other_ed25519.pub` is unrelated.
+ *
+ * ML-DSA material from the same CA: `id_mldsa` (`ssh-keygen -t mldsa44-ed25519`), `id_mldsa_enc` (the same
+ * key encrypted with passphrase `testpass`), `id_mldsa-cert.pub` (`-I pq-phone -n admin`), and host
+ * certificates `host-mldsa-cert.pub` and `host-mldsa-expired-cert.pub` (`-h -n db.example.test`) for another key.
  */
 internal object CertificateFixtures {
     fun text(name: String): String = requireNotNull(CertificateFixtures::class.java.getResourceAsStream("/certificates/$name")) { name }
@@ -59,4 +65,22 @@ internal object CertificateFixtures {
     /** 2026-01-01T00:00:00Z and 2036-01-01T00:00:00Z. */
     const val VALID_AFTER = 1_767_225_600L
     const val VALID_BEFORE = 2_082_758_400L
+
+    /** The CA's `@cert-authority` key field, as `<type> <base64>`. */
+    val authorityKey: String get() = text("ca-mldsa44-ed25519.pub").trim().split(' ').take(2).joinToString(" ")
+}
+
+/**
+ * Run [block] with Conscrypt installed, as the oss build installs it. Conscrypt provides the
+ * ML-DSA-44/Ed25519 composite that ssh-mldsa44-ed25519 keys need. It is added last so the JVM's own
+ * providers keep serving everything else in these tests.
+ */
+internal inline fun <T> withConscrypt(block: () -> T): T {
+    val provider = Conscrypt.newProvider()
+    val added = Security.addProvider(provider) != -1
+    try {
+        return block()
+    } finally {
+        if (added) Security.removeProvider(provider.name)
+    }
 }

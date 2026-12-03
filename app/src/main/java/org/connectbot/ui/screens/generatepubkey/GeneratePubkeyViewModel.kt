@@ -33,6 +33,7 @@ import org.connectbot.di.CoroutineDispatchers
 import org.connectbot.util.BiometricAvailability
 import org.connectbot.util.BiometricKeyManager
 import org.connectbot.util.PubkeyUtils
+import org.connectbot.util.SshKeyType
 import timber.log.Timber
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -46,11 +47,22 @@ enum class KeyType(
     val minBits: Int,
     val maxBits: Int,
     val defaultBits: Int,
+    /** JCA algorithm used to generate the key. */
+    val jcaName: String = dbName,
 ) {
     RSA("RSA", 1024, 16384, 2048),
     DSA("DSA", 1024, 1024, 1024),
     EC("EC", 256, 521, 256),
     ED25519("Ed25519", 255, 255, 255),
+
+    /** OpenSSH ssh-mldsa44-ed25519: a fixed-size post-quantum ML-DSA-44 and Ed25519 composite. */
+    MLDSA44_ED25519(
+        SshKeyType.MLDSA44_ED25519.storedName,
+        0,
+        0,
+        0,
+        requireNotNull(SshKeyType.MLDSA44_ED25519.keyFactoryAlgorithm),
+    ),
 }
 
 data class GeneratePubkeyUiState(
@@ -67,6 +79,8 @@ data class GeneratePubkeyUiState(
     val showEntropyDialog: Boolean = false,
     val isGenerating: Boolean = false,
     val ecdsaAvailable: Boolean = true,
+    /** Whether an installed provider can generate ssh-mldsa44-ed25519 keys. */
+    val mldsaAvailable: Boolean = false,
     val nicknameExists: Boolean = false,
     // Biometric authentication options
     val useBiometric: Boolean = false,
@@ -99,6 +113,7 @@ class GeneratePubkeyViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         GeneratePubkeyUiState(
             ecdsaAvailable = Security.getProviders("KeyPairGenerator.EC") != null,
+            mldsaAvailable = Security.getProviders("KeyPairGenerator.${KeyType.MLDSA44_ED25519.jcaName}") != null,
             biometricAvailable = biometricKeyManager.isBiometricAvailable() == BiometricAvailability.AVAILABLE,
             biometricNotEnrolled = biometricKeyManager.isBiometricAvailable() == BiometricAvailability.NOT_ENROLLED,
         ),
@@ -133,7 +148,7 @@ class GeneratePubkeyViewModel @Inject constructor(
     fun updateKeyType(keyType: KeyType) {
         val allowBitStrengthChange = when (keyType) {
             KeyType.RSA, KeyType.EC -> true
-            KeyType.DSA, KeyType.ED25519 -> false
+            KeyType.DSA, KeyType.ED25519, KeyType.MLDSA44_ED25519 -> false
         }
 
         // Disable biometric if key type doesn't support it
@@ -175,7 +190,7 @@ class GeneratePubkeyViewModel @Inject constructor(
 
         val finalBits = when (currentState.keyType) {
             KeyType.EC -> getClosestEcdsaSize(clampedBits)
-            KeyType.ED25519 -> clampedBits
+            KeyType.ED25519, KeyType.MLDSA44_ED25519 -> clampedBits
             else -> clampedBits - (clampedBits % 8) // Keep divisible by 8
         }
 
@@ -296,8 +311,9 @@ class GeneratePubkeyViewModel @Inject constructor(
 
         Timber.d("Starting generation of $keyType of strength $bits")
 
-        val keyPairGen = KeyPairGenerator.getInstance(keyType.dbName)
-        keyPairGen.initialize(bits, random)
+        val keyPairGen = KeyPairGenerator.getInstance(keyType.jcaName)
+        // ML-DSA parameters are fixed by the algorithm, and its providers draw their own randomness.
+        if (keyType != KeyType.MLDSA44_ED25519) keyPairGen.initialize(bits, random)
         return keyPairGen.generateKeyPair()
     }
 

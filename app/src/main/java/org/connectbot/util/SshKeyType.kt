@@ -17,6 +17,9 @@
 
 package org.connectbot.util
 
+private const val MLDSA44_ED25519_JCA_NAME = "MLDSA44-Ed25519-SHA512"
+private const val SSH_MLDSA44_ED25519 = "ssh-mldsa44-ed25519"
+
 enum class SshKeyType(
     val storedName: String,
     val keyFactoryAlgorithm: String?,
@@ -25,6 +28,9 @@ enum class SshKeyType(
     DSA("DSA", "DSA"),
     EC("EC", "EC"),
     ED25519("Ed25519", "Ed25519"),
+
+    /** OpenSSH 10.6 ssh-mldsa44-ed25519 composite; needs a provider such as the bundled Conscrypt. */
+    MLDSA44_ED25519("MLDSA44-Ed25519", MLDSA44_ED25519_JCA_NAME),
     LEGACY_IMPORTED("IMPORTED", null),
     ;
 
@@ -43,6 +49,8 @@ enum class SshKeyType(
 
             "imported" -> LEGACY_IMPORTED
 
+            "mldsa44-ed25519", SSH_MLDSA44_ED25519, MLDSA44_ED25519_JCA_NAME.lowercase() -> MLDSA44_ED25519
+
             else -> if (normalizedValue?.startsWith("ecdsa-sha2-") == true) EC else null
         }
 
@@ -50,6 +58,7 @@ enum class SshKeyType(
             "ssh-rsa", "rsa-sha2-256", "rsa-sha2-512" -> RSA
             "ssh-dss" -> DSA
             "ssh-ed25519" -> ED25519
+            SSH_MLDSA44_ED25519 -> MLDSA44_ED25519
             else -> if (value.startsWith("ecdsa-sha2-")) EC else null
         }
 
@@ -62,6 +71,8 @@ enum class SshKeyType(
 
             // Some providers name Ed25519 keys by their OID.
             "ed25519", "eddsa", ED25519_OID -> ED25519
+
+            MLDSA44_ED25519_JCA_NAME.lowercase() -> MLDSA44_ED25519
 
             else -> null
         }
