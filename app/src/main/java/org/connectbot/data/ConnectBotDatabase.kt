@@ -26,6 +26,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import org.connectbot.data.dao.AutomationActionDao
 import org.connectbot.data.dao.ColorSchemeDao
+import org.connectbot.data.dao.HostCertificateAuthorityDao
 import org.connectbot.data.dao.HostDao
 import org.connectbot.data.dao.KnownHostDao
 import org.connectbot.data.dao.PortForwardDao
@@ -35,6 +36,7 @@ import org.connectbot.data.entity.AutomationAction
 import org.connectbot.data.entity.ColorPalette
 import org.connectbot.data.entity.ColorScheme
 import org.connectbot.data.entity.Host
+import org.connectbot.data.entity.HostCertificateAuthority
 import org.connectbot.data.entity.KnownHost
 import org.connectbot.data.entity.PortForward
 import org.connectbot.data.entity.Profile
@@ -84,6 +86,7 @@ import java.util.UUID
  * - Version 19: Added FIDO2 credential fields to pubkeys (AutoMigration)
  * - Version 20: Added PIV slot to pubkeys, accepting both shipped version-19 layouts (manual migration)
  * - Version 21: Added optional OpenSSH user certificate to pubkeys (AutoMigration)
+ * - Version 22: Added trusted host certificate authorities (AutoMigration)
  * - Future versions: Use Room AutoMigration when possible for simple schema changes
  *
  * Security Considerations:
@@ -104,8 +107,9 @@ import java.util.UUID
         KeyboardItem::class,
         KeyboardMacro::class,
         KeyboardSettings::class,
+        HostCertificateAuthority::class,
     ],
-    version = 21,
+    version = 22,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -124,6 +128,7 @@ import java.util.UUID
         AutoMigration(from = 17, to = 18, spec = ConnectBotDatabase.FontWeightMigration::class),
         AutoMigration(from = 18, to = 19),
         AutoMigration(from = 20, to = 21, spec = ConnectBotDatabase.PubkeyCertificateMigration::class),
+        AutoMigration(from = 21, to = 22),
     ],
 )
 @TypeConverters(Converters::class)
@@ -155,6 +160,7 @@ abstract class ConnectBotDatabase : RoomDatabase() {
     abstract fun knownHostDao(): KnownHostDao
     abstract fun colorSchemeDao(): ColorSchemeDao
     abstract fun profileDao(): ProfileDao
+    abstract fun hostCertificateAuthorityDao(): HostCertificateAuthorityDao
 
     companion object {
         // Version 19 shipped both with and without piv_slot. Inspect the table rather than

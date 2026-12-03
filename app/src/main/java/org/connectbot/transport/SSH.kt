@@ -44,6 +44,7 @@ import org.connectbot.R
 import org.connectbot.ctap2.Fido2Algorithm
 import org.connectbot.data.entity.Fido2Transport
 import org.connectbot.data.entity.Host
+import org.connectbot.data.entity.HostCertificateAuthority
 import org.connectbot.data.entity.KeyStorageType
 import org.connectbot.data.entity.PortForward
 import org.connectbot.data.entity.Pubkey
@@ -89,6 +90,8 @@ import org.connectbot.sshlib.transport.IpVersion
 import org.connectbot.sshlib.transport.TransportFactory
 import org.connectbot.util.CertificateValidity
 import org.connectbot.util.CryptoProviderState
+import org.connectbot.util.HostCertificateCheck
+import org.connectbot.util.HostCertificateTrust
 import org.connectbot.util.HostConstants
 import org.connectbot.util.PubkeyCertificates
 import org.connectbot.util.PubkeyConstants
@@ -284,13 +287,48 @@ open class SSH : AbsTransport {
         return supported.split(',').sortedBy { it !in known }.joinToString(",")
     }
 
+    /** Trusted host certificate authorities whose patterns select [target]. */
+    private suspend fun hostCertificateAuthorities(target: Host): List<HostCertificateAuthority> = try {
+        HostCertificateTrust.authoritiesFor(manager?.hostCertificateAuthorityRepository?.getAll().orEmpty(), target.hostname, target.port)
+    } catch (e: Exception) {
+        Timber.w(e, "Could not read host certificate authorities")
+        emptyList()
+    }
+
     inner class ConnectBotHostKeyVerifier(private val verifyHost: Host? = host) : HostKeyVerifier {
         override suspend fun verify(key: org.connectbot.sshlib.PublicKey): Boolean {
             val hostId = verifyHost?.id ?: return false
+            val certificateCheck = HostCertificateTrust.check(key, verifyHost.hostname, verifyHost.port, hostCertificateAuthorities(verifyHost))
+            if (certificateCheck is HostCertificateCheck.Trusted) {
+                bridge?.outputLine(
+                    manager?.res?.getString(
+                        R.string.terminal_host_certificate_trusted,
+                        certificateCheck.certificate.keyId,
+                        KeyFingerprint.sha256(certificateCheck.authority.publicKey),
+                    ),
+                )
+                return true
+            }
+            // Like OpenSSH, an untrusted certificate falls back to its plain key.
+            val hostKey = if (certificateCheck is HostCertificateCheck.Untrusted) {
+                bridge?.outputLine(
+                    manager?.res?.getString(
+                        if (certificateCheck.reason == HostCertificateCheck.Reason.INVALID) {
+                            R.string.terminal_host_certificate_invalid
+                        } else {
+                            R.string.terminal_host_certificate_unknown_authority
+                        },
+                        verifyHost.hostname,
+                    ),
+                )
+                certificateCheck.plainKey
+            } else {
+                key
+            }
             val knownHostsList = manager?.hostRepository?.getKnownHostsForHostBlocking(hostId) ?: emptyList()
 
-            val serverHostKeyAlgorithm = key.type
-            val serverHostKey = key.encoded
+            val serverHostKeyAlgorithm = hostKey.type
+            val serverHostKey = hostKey.encoded
             val hostname = verifyHost.hostname
             val port = verifyHost.port
 
@@ -1030,6 +1068,7 @@ open class SSH : AbsTransport {
         bridge?.outputLine(manager?.res?.getString(R.string.terminal_connecting_via_jump, jumpHost.nickname))
 
         val policy = resolveCryptoPolicy(jumpHost, dispatchers) ?: return null
+        val jumpAuthorities = hostCertificateAuthorities(jumpHost)
         val config = SshClientConfig {
             // Interactive host-key approval and slow servers must not have a fixed deadline.
             handshakeTimeoutMs = 0L
@@ -1043,6 +1082,8 @@ open class SSH : AbsTransport {
             }
             this.hostKeyAlgorithms = policyHostKeyOrder(jumpHost, policy)
             this.hostKeyVerifier = ConnectBotHostKeyVerifier(jumpHost)
+            // Ask for host certificates only where a trusted authority could vouch for them.
+            enableCertificateHostKeys(jumpAuthorities.isNotEmpty())
             this.enableCompression = jumpHost.compression
             this.ipVersion = parseIpVersion(jumpHost.ipVersion, jumpHost.hostname)
         }
@@ -1259,6 +1300,7 @@ open class SSH : AbsTransport {
             onDisconnect()
             return
         }
+        val authorities = hostCertificateAuthorities(currentHost)
         val config = SshClientConfig {
             // Interactive host-key approval and slow servers must not have a fixed deadline.
             handshakeTimeoutMs = 0L
@@ -1272,6 +1314,8 @@ open class SSH : AbsTransport {
             }
             this.hostKeyAlgorithms = policyHostKeyOrder(currentHost, policy)
             this.hostKeyVerifier = ConnectBotHostKeyVerifier(currentHost)
+            // Ask for host certificates only where a trusted authority could vouch for them.
+            enableCertificateHostKeys(authorities.isNotEmpty())
             this.enableCompression = compressionEnabled
             this.ipVersion = parseIpVersion(currentHost.ipVersion, currentHost.hostname)
             // The bridge owns teardown after the session's output has been read.

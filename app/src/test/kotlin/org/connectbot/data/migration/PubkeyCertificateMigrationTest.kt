@@ -68,7 +68,7 @@ class PubkeyCertificateMigrationTest {
         try {
             val dao = database.pubkeyDao()
             val existing = requireNotNull(dao.getById(existingId))
-            assertEquals(21, database.openHelper.writableDatabase.version)
+            assertEquals(22, database.openHelper.writableDatabase.version)
             assertNull(existing.certificate)
             assertTrue(existing.privateKey!!.contentEquals(byteArrayOf(1)))
 

@@ -80,6 +80,9 @@ object TestDatabaseModule {
     fun provideKnownHostDao(database: ConnectBotDatabase) = database.knownHostDao()
 
     @Provides
+    fun provideHostCertificateAuthorityDao(database: ConnectBotDatabase) = database.hostCertificateAuthorityDao()
+
+    @Provides
     fun provideColorSchemeDao(database: ConnectBotDatabase) = database.colorSchemeDao()
 
     @Provides

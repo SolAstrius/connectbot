@@ -2677,4 +2677,44 @@
     <string name="terminal_auth_certificate_not_valid">"The certificate for key '%1$s' is outside its validity period"</string>
     <!-- Message shown in the terminal when an attached certificate cannot be used and only the plain key is offered. %1$s is the key nickname. -->
     <string name="terminal_auth_certificate_unusable">"The certificate for key '%1$s' cannot be used; trying the key without it"</string>
+    <!-- Title of the screen listing trusted SSH host certificate authorities, and of its entry in settings. -->
+    <string name="host_ca_title">Host certificate authorities</string>
+    <!-- Summary of the settings entry that opens the list of trusted SSH host certificate authorities. -->
+    <string name="host_ca_settings_summary">Trust servers whose host certificates are signed by these authorities</string>
+    <!-- Shown when no host certificate authorities are trusted. -->
+    <string name="host_ca_empty">No host certificate authorities. Add @cert-authority lines from a known_hosts file to accept servers with host certificates from that authority without confirming their keys.</string>
+    <!-- Content description of the button that adds host certificate authorities by pasting. -->
+    <string name="host_ca_add">Add host certificate authority</string>
+    <!-- Content description of the button that imports host certificate authorities from a known_hosts file. -->
+    <string name="host_ca_import_file">Import from file</string>
+    <!-- Title of the dialog for pasting host certificate authorities. -->
+    <string name="host_ca_add_title">Add host certificate authorities</string>
+    <!-- Label of the text field for @cert-authority lines. Keep "@cert-authority" untranslated. -->
+    <string name="host_ca_add_label">\@cert-authority lines</string>
+    <!-- Help below the text field for @cert-authority lines. Keep the example untranslated. -->
+    <string name="host_ca_add_help">One per line, as in known_hosts: @cert-authority *.example.com ssh-ed25519 AAAA…</string>
+    <!-- Button that adds the pasted host certificate authorities. -->
+    <string name="host_ca_add_confirm">Add</string>
+    <!-- Content description of the button that deletes a host certificate authority. -->
+    <string name="host_ca_delete">Delete</string>
+    <!-- Title of the dialog confirming deletion of a host certificate authority. -->
+    <string name="host_ca_delete_title">Stop trusting this authority?</string>
+    <!-- Message confirming deletion of a host certificate authority. %1$s is the host patterns, %2$s the key fingerprint. -->
+    <string name="host_ca_delete_message">Servers matching %1$s will no longer be accepted on the strength of certificates from %2$s.</string>
+    <!-- Button confirming deletion of a host certificate authority. -->
+    <string name="host_ca_delete_confirm">Delete</string>
+    <!-- Error when pasted or imported text has no usable @cert-authority line. -->
+    <string name="host_ca_error_invalid">No usable @cert-authority line found.</string>
+    <!-- Error naming the first line that is not a usable @cert-authority line. %1$s is the start of that line. -->
+    <string name="host_ca_error_invalid_line">Not a usable @cert-authority line: %1$s</string>
+    <!-- Error when the selected file cannot be read. -->
+    <string name="host_ca_error_read">Could not read the file.</string>
+    <!-- Error when host certificate authorities cannot be saved or deleted. -->
+    <string name="host_ca_error_save">Could not save host certificate authorities.</string>
+    <!-- Terminal message when the server's host certificate is signed by a trusted authority. %1$s is the certificate key ID, %2$s the authority's fingerprint. -->
+    <string name="terminal_host_certificate_trusted">"Host certificate '%1$s' is signed by trusted authority %2$s"</string>
+    <!-- Terminal message when a host certificate is signed by an unknown authority, so the plain host key is checked instead. %1$s is the hostname. -->
+    <string name="terminal_host_certificate_unknown_authority">"No trusted authority signed the host certificate for %1$s; checking its host key instead"</string>
+    <!-- Terminal message when a trusted authority's host certificate is not valid for this name or time, so the plain host key is checked instead. %1$s is the hostname. -->
+    <string name="terminal_host_certificate_invalid">"The host certificate is not valid for %1$s now; checking its host key instead"</string>
 </resources>

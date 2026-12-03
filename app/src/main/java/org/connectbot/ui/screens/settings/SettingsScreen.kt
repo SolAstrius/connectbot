@@ -104,6 +104,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     highlightItem: String? = null,
     onNavigateToKeyboard: () -> Unit = {},
+    onNavigateToHostCertificateAuthorities: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -181,6 +182,7 @@ fun SettingsScreen(
         onNavigateBack = onNavigateBack,
         highlightItem = highlightItem,
         onNavigateToKeyboard = onNavigateToKeyboard,
+        onNavigateToHostCertificateAuthorities = onNavigateToHostCertificateAuthorities,
         onAuthOnLaunchChange = viewModel::updateAuthOnLaunch,
         onMemkeysChange = viewModel::updateMemkeys,
         onPivSessionIdleChange = viewModel::updatePivSessionIdle,
@@ -275,6 +277,7 @@ fun SettingsScreenContent(
     onZmodemChange: (Boolean) -> Unit = {},
     onNavigateToKeyboard: () -> Unit = {},
     onPivSessionIdleChange: (String) -> Unit = {},
+    onNavigateToHostCertificateAuthorities: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -424,6 +427,14 @@ fun SettingsScreenContent(
                     checked = uiState.backupkeys,
                     onCheckedChange = onBackupkeysChange,
                 )
+            }
+
+            item {
+                ListItem(
+                    supportingContent = { Text(stringResource(R.string.host_ca_settings_summary)) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    modifier = Modifier.clickable(onClick = onNavigateToHostCertificateAuthorities),
+                ) { Text(stringResource(R.string.host_ca_title)) }
             }
 
             item {

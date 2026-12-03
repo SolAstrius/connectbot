@@ -40,6 +40,7 @@ import org.connectbot.ui.screens.fido2.ImportFido2Screen
 import org.connectbot.ui.screens.generatepubkey.GeneratePubkeyScreen
 import org.connectbot.ui.screens.help.HelpScreen
 import org.connectbot.ui.screens.hints.HintsScreen
+import org.connectbot.ui.screens.hostcertificateauthorities.HostCertificateAuthorityListScreen
 import org.connectbot.ui.screens.hosteditor.HostEditorScreen
 import org.connectbot.ui.screens.hostlist.HostListScreen
 import org.connectbot.ui.screens.keyboard.KeyboardLayoutRoute
@@ -245,7 +246,12 @@ fun ConnectBotNavHost(
                     onNavigateBack = { navController.safePopBackStack() },
                     highlightItem = highlight,
                     onNavigateToKeyboard = { navController.navigateSafely("keyboard_settings") },
+                    onNavigateToHostCertificateAuthorities = { navController.navigateSafely(NavDestinations.HOST_CERTIFICATE_AUTHORITIES) },
                 )
+            }
+
+            composable(NavDestinations.HOST_CERTIFICATE_AUTHORITIES) {
+                HostCertificateAuthorityListScreen(onNavigateBack = { navController.safePopBackStack() })
             }
 
             composable("keyboard_layout/{layoutId}", arguments = listOf(navArgument("layoutId") { type = NavType.StringType })) { entry ->

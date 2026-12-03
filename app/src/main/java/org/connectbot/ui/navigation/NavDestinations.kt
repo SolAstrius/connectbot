@@ -39,6 +39,7 @@ object NavDestinations {
     const val HINTS = "hints"
     const val CONTACT = "contact"
     const val IMPORT_FIDO2 = "import_fido2"
+    const val HOST_CERTIFICATE_AUTHORITIES = "host_certificate_authorities"
 }
 
 object NavArgs {

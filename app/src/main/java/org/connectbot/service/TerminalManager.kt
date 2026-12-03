@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.connectbot.R
 import org.connectbot.data.ColorSchemeRepository
+import org.connectbot.data.HostCertificateAuthorityRepository
 import org.connectbot.data.HostRepository
 import org.connectbot.data.ProfileRepository
 import org.connectbot.data.PubkeyRepository
@@ -147,6 +148,9 @@ class TerminalManager :
 
     @Inject
     internal lateinit var pubkeyRepository: PubkeyRepository
+
+    @Inject
+    internal lateinit var hostCertificateAuthorityRepository: HostCertificateAuthorityRepository
 
     @Inject
     internal lateinit var prefs: SharedPreferences
