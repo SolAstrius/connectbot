@@ -17,6 +17,8 @@
 
 package org.connectbot.ui.screens.pubkeyeditor
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,6 +36,8 @@ import org.connectbot.data.entity.Fido2Transport
 import org.connectbot.data.entity.Pubkey
 import org.connectbot.di.CoroutineDispatchers
 import org.connectbot.piv.YubiKeyPiv
+import org.connectbot.util.PubkeyCertificateInfo
+import org.connectbot.util.PubkeyCertificates
 import org.connectbot.util.PubkeyUtils
 import timber.log.Timber
 import java.util.UUID
@@ -60,7 +64,17 @@ data class PubkeyEditorUiState(
     val isPiv: Boolean = false,
     val pivSlot: Int? = null,
     val canChangePassword: Boolean = true,
+    /** OpenSSH user certificate line to save with the key, or null for none. */
+    val certificate: String? = null,
+    /** Summary of [certificate]; null when there is none or it cannot be read. */
+    val certificateInfo: PubkeyCertificateInfo? = null,
+    val certificateError: CertificateInputError? = null,
+    val showCertificateDialog: Boolean = false,
 ) {
+    /** Certificates are presented by keys that ConnectBot signs with directly. */
+    val supportsCertificate: Boolean
+        get() = !isFido2 && !isPiv
+
     val passwordMismatch: Boolean
         get() = newPassword1 != newPassword2 && newPassword2.isNotEmpty()
 
@@ -70,6 +84,14 @@ data class PubkeyEditorUiState(
     val canSave: Boolean
         get() = nickname.isNotEmpty() && !passwordMismatch && !wrongPassword &&
             !(willBeEncrypted && unlockAtStartup) && !nicknameExists
+}
+
+/** Why pasted or imported certificate text was not attached. */
+enum class CertificateInputError {
+    MALFORMED,
+    HOST_CERTIFICATE,
+    WRONG_KEY,
+    READ_FAILED,
 }
 
 @HiltViewModel
@@ -86,6 +108,9 @@ class PubkeyEditorViewModel @Inject constructor(
 
     private var originalPubkey: Pubkey? = null
 
+    /** SSH public key blob of the edited key, used to check that certificates certify it. */
+    private var keyBlob: ByteArray? = null
+
     init {
         loadPubkey()
     }
@@ -99,6 +124,10 @@ class PubkeyEditorViewModel @Inject constructor(
 
                 if (pubkey != null) {
                     originalPubkey = pubkey
+                    val certificateInfo = withContext(dispatchers.default) {
+                        keyBlob = PubkeyCertificates.publicKeyBlob(pubkey)
+                        pubkey.certificate?.let { PubkeyCertificates.describe(it, keyBlob) }
+                    }
                     _uiState.update {
                         it.copy(
                             nickname = pubkey.nickname,
@@ -111,6 +140,8 @@ class PubkeyEditorViewModel @Inject constructor(
                             confirmUse = pubkey.confirmation,
                             isFido2 = pubkey.isFido2,
                             fido2Transport = pubkey.fido2Transport ?: Fido2Transport.USB,
+                            certificate = pubkey.certificate,
+                            certificateInfo = certificateInfo,
                             isLoading = false,
                             hasUnsavedChanges = false,
                         )
@@ -188,6 +219,75 @@ class PubkeyEditorViewModel @Inject constructor(
         _uiState.update { it.copy(fido2Transport = transport) }
     }
 
+    fun showCertificateDialog() {
+        _uiState.update { it.copy(showCertificateDialog = true, certificateError = null) }
+    }
+
+    fun dismissCertificateDialog() {
+        _uiState.update { it.copy(showCertificateDialog = false, certificateError = null) }
+    }
+
+    /** Attach pasted certificate text, closing the dialog if it is accepted. */
+    fun attachCertificate(text: String) {
+        viewModelScope.launch { applyCertificate(text) }
+    }
+
+    private suspend fun applyCertificate(text: String) {
+        when (val result = withContext(dispatchers.default) { PubkeyCertificates.parse(text, keyBlob) }) {
+            is PubkeyCertificates.ParseResult.Success -> _uiState.update {
+                it.copy(
+                    certificate = result.text,
+                    certificateInfo = result.info,
+                    certificateError = null,
+                    showCertificateDialog = false,
+                    hasUnsavedChanges = true,
+                )
+            }
+
+            is PubkeyCertificates.ParseResult.Failure -> _uiState.update {
+                it.copy(
+                    certificateError = when (result.reason) {
+                        PubkeyCertificates.FailureReason.MALFORMED -> CertificateInputError.MALFORMED
+                        PubkeyCertificates.FailureReason.HOST_CERTIFICATE -> CertificateInputError.HOST_CERTIFICATE
+                        PubkeyCertificates.FailureReason.WRONG_KEY -> CertificateInputError.WRONG_KEY
+                    },
+                )
+            }
+        }
+    }
+
+    /** Attach a certificate read from a `-cert.pub` file chosen by the user. */
+    fun importCertificate(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val text = try {
+                withContext(dispatchers.io) {
+                    resolver.openInputStream(uri)?.use { stream ->
+                        // Certificates are a few kilobytes; ML-DSA authorities make them larger.
+                        String(stream.readNBytesCompat(MAX_CERTIFICATE_FILE_SIZE), Charsets.UTF_8)
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to read certificate file")
+                null
+            }
+            if (text == null) {
+                _uiState.update { it.copy(certificateError = CertificateInputError.READ_FAILED) }
+            } else {
+                applyCertificate(text)
+            }
+        }
+    }
+
+    fun removeCertificate() {
+        _uiState.update {
+            it.copy(certificate = null, certificateInfo = null, certificateError = null, hasUnsavedChanges = true)
+        }
+    }
+
+    fun clearCertificateError() {
+        _uiState.update { it.copy(certificateError = null) }
+    }
+
     fun save() {
         val pubkey = originalPubkey ?: return
         val state = _uiState.value
@@ -261,6 +361,7 @@ class PubkeyEditorViewModel @Inject constructor(
                         startup = state.unlockAtStartup,
                         confirmation = state.confirmUse,
                         fido2Transport = if (state.isFido2) state.fido2Transport else pubkey.fido2Transport,
+                        certificate = state.certificate,
                     )
 
                     // Save to database
@@ -283,4 +384,17 @@ class PubkeyEditorViewModel @Inject constructor(
             }
         }
     }
+}
+
+private const val MAX_CERTIFICATE_FILE_SIZE = 64 * 1024
+
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (output.size() < limit) {
+        val read = read(buffer, 0, minOf(buffer.size, limit - output.size()))
+        if (read < 0) break
+        output.write(buffer, 0, read)
+    }
+    return output.toByteArray()
 }

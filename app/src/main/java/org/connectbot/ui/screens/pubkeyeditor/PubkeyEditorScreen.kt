@@ -17,6 +17,8 @@
 
 package org.connectbot.ui.screens.pubkeyeditor
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -79,6 +82,11 @@ fun PubkeyEditorScreen(
         }
     }
 
+    val contentResolver = LocalContext.current.contentResolver
+    val importCertificate = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.importCertificate(contentResolver, it) }
+    }
+
     PubkeyEditorScreenContent(
         uiState = uiState,
         onNavigateBack = onNavigateBack,
@@ -91,6 +99,11 @@ fun PubkeyEditorScreen(
         onFido2TransportChange = viewModel::updateFido2Transport,
         onSave = viewModel::save,
         modifier = modifier,
+        onPasteCertificate = viewModel::showCertificateDialog,
+        onImportCertificate = { importCertificate.launch(arrayOf("*/*")) },
+        onRemoveCertificate = viewModel::removeCertificate,
+        onAttachCertificate = viewModel::attachCertificate,
+        onDismissCertificateDialog = viewModel::dismissCertificateDialog,
     )
 }
 
@@ -108,6 +121,11 @@ fun PubkeyEditorScreenContent(
     onFido2TransportChange: (Fido2Transport) -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    onPasteCertificate: () -> Unit = {},
+    onImportCertificate: () -> Unit = {},
+    onRemoveCertificate: () -> Unit = {},
+    onAttachCertificate: (String) -> Unit = {},
+    onDismissCertificateDialog: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -324,6 +342,27 @@ fun PubkeyEditorScreenContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.pubkey_confirm_use))
+                    }
+
+                    if (uiState.supportsCertificate) {
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        PubkeyCertificateSection(
+                            certificate = uiState.certificate,
+                            info = uiState.certificateInfo,
+                            error = uiState.certificateError.takeIf { !uiState.showCertificateDialog },
+                            onPaste = onPasteCertificate,
+                            onImport = onImportCertificate,
+                            onRemove = onRemoveCertificate,
+                        )
+
+                        if (uiState.showCertificateDialog) {
+                            PubkeyCertificateDialog(
+                                error = uiState.certificateError,
+                                onAttach = onAttachCertificate,
+                                onDismiss = onDismissCertificateDialog,
+                            )
+                        }
                     }
 
                     // FIDO2 Transport Selection (only for FIDO2 keys)

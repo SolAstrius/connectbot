@@ -532,15 +532,20 @@ private fun PubkeyListItem(
     Column(modifier = modifier) {
         ListItem(
             supportingContent = {
+                val typeLabel = if (pubkey.isPiv) {
+                    stringResource(
+                        R.string.pubkey_piv_type,
+                        remember(pubkey.type, pubkey.publicKey) { YubiKeyPiv.algorithmLabel(pubkey.type, pubkey.publicKey).orEmpty() },
+                        pubkey.pivSlot?.toString(16)?.uppercase().orEmpty(),
+                    )
+                } else {
+                    stringResource(R.string.pubkey_type_label, pubkey.type)
+                }
                 Text(
-                    if (pubkey.isPiv) {
-                        stringResource(
-                            R.string.pubkey_piv_type,
-                            remember(pubkey.type, pubkey.publicKey) { YubiKeyPiv.algorithmLabel(pubkey.type, pubkey.publicKey).orEmpty() },
-                            pubkey.pivSlot?.toString(16)?.uppercase().orEmpty(),
-                        )
+                    if (pubkey.certificate != null) {
+                        stringResource(R.string.pubkey_type_with_certificate, typeLabel)
                     } else {
-                        stringResource(R.string.pubkey_type_label, pubkey.type)
+                        typeLabel
                     },
                 )
             },

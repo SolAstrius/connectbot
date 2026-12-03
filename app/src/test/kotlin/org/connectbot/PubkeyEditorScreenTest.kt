@@ -20,14 +20,20 @@ package org.connectbot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import org.connectbot.ui.screens.pubkeyeditor.CertificateInputError
 import org.connectbot.ui.screens.pubkeyeditor.PubkeyEditorScreenContent
 import org.connectbot.ui.screens.pubkeyeditor.PubkeyEditorUiState
 import org.connectbot.ui.theme.ConnectBotTheme
+import org.connectbot.util.PubkeyCertificateInfo
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -175,5 +181,91 @@ class PubkeyEditorScreenTest {
 
         composeTestRule.onNodeWithText("Nickname:", useUnmergedTree = true).assertExists()
         composeTestRule.onNodeWithText("Change password").assertDoesNotExist()
+    }
+
+    private fun setEditor(
+        uiState: PubkeyEditorUiState,
+        onPasteCertificate: () -> Unit = {},
+        onAttachCertificate: (String) -> Unit = {},
+    ) {
+        composeTestRule.setContent {
+            ConnectBotTheme {
+                PubkeyEditorScreenContent(
+                    uiState = uiState,
+                    onNavigateBack = {},
+                    onNicknameChange = {},
+                    onOldPasswordChange = {},
+                    onNewPassword1Change = {},
+                    onNewPassword2Change = {},
+                    onUnlockAtStartupChange = {},
+                    onConfirmUseChange = {},
+                    onFido2TransportChange = {},
+                    onSave = {},
+                    onPasteCertificate = onPasteCertificate,
+                    onAttachCertificate = onAttachCertificate,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pubkeyEditorScreen_showsAttachedCertificate() {
+        setEditor(
+            PubkeyEditorUiState(
+                isLoading = false,
+                nickname = "phone",
+                keyType = "Ed25519",
+                certificate = "ssh-ed25519-cert-v01@openssh.com AAAA",
+                certificateInfo = PubkeyCertificateInfo(
+                    algorithm = "ssh-ed25519-cert-v01@openssh.com",
+                    keyId = "phone",
+                    serial = 42uL,
+                    principals = listOf("admin", "sol"),
+                    validAfter = 0uL,
+                    validBefore = ULong.MAX_VALUE,
+                    authorityType = "ssh-mldsa44-ed25519",
+                    authorityFingerprint = "SHA256:qfZ7RRKFgaP7hDPYU95nq7TYCN1oQHui5P3wSCJGK24",
+                    matchesKey = true,
+                ),
+            ),
+        )
+
+        composeTestRule.onNodeWithText("Key ID: phone").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Principals: admin, sol").assertExists()
+        composeTestRule.onNodeWithText("Valid: always to forever").assertExists()
+        composeTestRule.onNodeWithText("Signed by: ssh-mldsa44-ed25519 SHA256:qfZ7RRKFgaP7hDPYU95nq7TYCN1oQHui5P3wSCJGK24").assertExists()
+        composeTestRule.onNodeWithText("Matches this key and is currently valid.").assertExists()
+        composeTestRule.onNodeWithText("Remove").assertExists()
+    }
+
+    @Test
+    fun pubkeyEditorScreen_pasteButtonOpensDialog() {
+        var pasteRequested = false
+        setEditor(PubkeyEditorUiState(isLoading = false, nickname = "phone"), onPasteCertificate = { pasteRequested = true })
+        composeTestRule.onNodeWithText("No certificate attached", substring = true).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Paste certificate").performScrollTo().performClick()
+        assertTrue(pasteRequested)
+    }
+
+    @Test
+    fun pubkeyEditorScreen_dialogAttachesPastedText() {
+        var attached: String? = null
+        setEditor(PubkeyEditorUiState(isLoading = false, nickname = "phone", showCertificateDialog = true), onAttachCertificate = { attached = it })
+        composeTestRule.onNodeWithTag("certificate_input").performTextInput("ssh-ed25519-cert-v01@openssh.com AAAA")
+        composeTestRule.onNodeWithText("Attach").performClick()
+        assertEquals("ssh-ed25519-cert-v01@openssh.com AAAA", attached)
+    }
+
+    @Test
+    fun pubkeyEditorScreen_dialogShowsRejectionReason() {
+        setEditor(
+            PubkeyEditorUiState(
+                isLoading = false,
+                nickname = "phone",
+                showCertificateDialog = true,
+                certificateError = CertificateInputError.WRONG_KEY,
+            ),
+        )
+        composeTestRule.onNodeWithText("This certificate is for a different key.").assertIsDisplayed()
     }
 }

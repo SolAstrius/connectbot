@@ -2619,6 +2619,58 @@
     <string name="pubkey_piv_wrong_key">This PIV slot does not match the saved SSH key. Connect the registered YubiKey.</string>
     <!-- Error when the reader cannot use the PIV slot or hardware touch is not confirmed. -->
     <string name="pubkey_piv_failed">Could not use the PIV slot. Check that PIV is enabled, the slot contains a key, and any required touch was confirmed.</string>
+    <!-- Heading of the OpenSSH user certificate section in the SSH key editor. -->
+    <string name="pubkey_certificate_title">Certificate</string>
+    <!-- Explanation in the key editor when no OpenSSH user certificate is attached to the key. -->
+    <string name="pubkey_certificate_none">No certificate attached. A certificate signed by your SSH certificate authority lets servers that trust the authority accept this key.</string>
+    <!-- Button in the key editor that opens a dialog to paste an OpenSSH user certificate. -->
+    <string name="pubkey_certificate_paste">Paste certificate</string>
+    <!-- Button in the key editor that opens the file picker to import an OpenSSH user certificate (-cert.pub file). -->
+    <string name="pubkey_certificate_import">Import file</string>
+    <!-- Button in the key editor that replaces the attached certificate by pasting a new one. -->
+    <string name="pubkey_certificate_replace">Replace</string>
+    <!-- Button in the key editor that detaches the certificate from the key. -->
+    <string name="pubkey_certificate_remove">Remove</string>
+    <!-- Title of the dialog where the user pastes an OpenSSH user certificate. -->
+    <string name="pubkey_certificate_dialog_title">Attach certificate</string>
+    <!-- Label of the text field in the certificate dialog. The text is the content of an OpenSSH -cert.pub file. -->
+    <string name="pubkey_certificate_dialog_label">Certificate (contents of the -cert.pub file)</string>
+    <!-- Button in the certificate dialog that attaches the pasted certificate. -->
+    <string name="pubkey_certificate_dialog_attach">Attach</string>
+    <!-- Certificate detail in the key editor: the certificate's key ID set by the authority. %1$s is the key ID. -->
+    <string name="pubkey_certificate_key_id">Key ID: %1$s</string>
+    <!-- Certificate detail in the key editor: the principals (users or roles) the certificate is valid for. %1$s is a comma-separated list. -->
+    <string name="pubkey_certificate_principals">Principals: %1$s</string>
+    <!-- Shown instead of a principal list when the certificate has no principals, meaning any user on servers that allow it. -->
+    <string name="pubkey_certificate_principals_any">Principals: any</string>
+    <!-- Certificate detail in the key editor: the validity window. %1$s is the start, %2$s the end, both dates and times. -->
+    <string name="pubkey_certificate_validity">Valid: %1$s to %2$s</string>
+    <!-- Start of the validity window for certificates with no start time. -->
+    <string name="pubkey_certificate_valid_always">always</string>
+    <!-- End of the validity window for certificates that never expire. -->
+    <string name="pubkey_certificate_valid_forever">forever</string>
+    <!-- Certificate detail in the key editor: the certificate authority. %1$s is the key type, %2$s its SHA256 fingerprint. -->
+    <string name="pubkey_certificate_authority">Signed by: %1$s %2$s</string>
+    <!-- Certificate status: the certificate is for this key and currently valid. -->
+    <string name="pubkey_certificate_status_valid">Matches this key and is currently valid.</string>
+    <!-- Certificate status: the certificate is for this key but its validity period has ended. -->
+    <string name="pubkey_certificate_status_expired">This certificate has expired. Servers will reject it until you attach a renewed one.</string>
+    <!-- Certificate status: the certificate is for this key but its validity period has not started. -->
+    <string name="pubkey_certificate_status_not_yet_valid">This certificate is not valid yet.</string>
+    <!-- Certificate status for keys whose public key can only be read after unlocking them (imported keys). It is checked when connecting. -->
+    <string name="pubkey_certificate_status_unknown_key">Whether it matches this key is checked when the key is unlocked.</string>
+    <!-- Certificate status when a stored certificate cannot be read any more. -->
+    <string name="pubkey_certificate_status_unreadable">The attached certificate cannot be read. Remove it or attach a new one.</string>
+    <!-- Error when the pasted or imported text is not an OpenSSH certificate. -->
+    <string name="pubkey_certificate_error_malformed">This is not an OpenSSH certificate. Paste the contents of the -cert.pub file.</string>
+    <!-- Error when the pasted certificate is a host certificate instead of a user certificate. -->
+    <string name="pubkey_certificate_error_host">This is a host certificate. Attach a user certificate.</string>
+    <!-- Error when the pasted certificate certifies a different public key. -->
+    <string name="pubkey_certificate_error_wrong_key">This certificate is for a different key.</string>
+    <!-- Error when the selected certificate file cannot be read. -->
+    <string name="pubkey_certificate_error_read">Could not read the certificate file.</string>
+    <!-- Key list subtitle for keys with an attached OpenSSH certificate. %1$s is the key type label, such as "Type: Ed25519". -->
+    <string name="pubkey_type_with_certificate">%1$s · certificate</string>
     <!-- Message shown in the terminal when a key's certificate is offered. %1$s is the certificate key ID, %2$s the key nickname. -->
     <string name="terminal_auth_certificate">"Offering certificate '%1$s' for key '%2$s'"</string>
     <!-- Warning shown in the terminal when an attached certificate has expired or is not valid yet. %1$s is the key nickname. -->
