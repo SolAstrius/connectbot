@@ -160,6 +160,8 @@ android {
         create("oss") {
             dimension = "license"
             versionNameSuffix = "-oss"
+            // Lets a separately built APK install alongside official ConnectBot builds.
+            providers.gradleProperty("ossApplicationIdSuffix").orNull?.let { applicationIdSuffix = it }
             // No Google Play Services available for downloadable fonts
             buildConfigField("Boolean", "HAS_DOWNLOADABLE_FONTS", "false")
             buildConfigField("String", "MOSH_RELEASE_TAG", "\"$moshReleaseTag\"")
